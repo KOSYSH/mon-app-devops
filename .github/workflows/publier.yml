@@ -38,4 +38,4 @@ jobs:
           done
           test "$(podman inspect --format '{{.Id}}' "$image:1.1")" = "$(podman inspect --format '{{.Id}}' "$image:latest")"
           podman run -d --name lab13-test -p 127.0.0.1:8080:80 "$image:1.0"
-          curl --fail --retry 10 --retry-connrefused http://127.0.0.1:8080 | grep 'Version 1.0'
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080 | grep 'Version 1.0'
