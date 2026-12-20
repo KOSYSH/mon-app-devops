@@ -1,0 +1,41 @@
+name: Publier sur GHCR
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: [README.md, 'captures/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authentification GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | podman login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - name: Construire et publier les versions
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          podman build --build-arg APP_VERSION=1.0 -t "$image:1.0" .
+          podman push "$image:1.0"
+          podman build --build-arg APP_VERSION=1.1 -t "$image:1.1" .
+          podman push "$image:1.1"
+          podman tag "$image:1.1" "$image:latest"
+          podman push "$image:latest"
+      - name: Télécharger et vérifier les tags
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          podman rmi "$image:1.0" "$image:1.1" "$image:latest"
+          for tag in 1.0 1.1 latest; do
+            podman pull "$image:$tag"
+          done
+          test "$(podman inspect --format '{{.Id}}' "$image:1.1")" = "$(podman inspect --format '{{.Id}}' "$image:latest")"
+          podman run -d --name lab13-test -p 127.0.0.1:8080:80 "$image:1.0"
+          curl --fail --retry 10 --retry-connrefused http://127.0.0.1:8080 | grep 'Version 1.0'
